@@ -1,0 +1,18 @@
+{
+    "name": "BlueSpheres.Runtime",
+    "rootNamespace": "BlueSpheres.Runtime",
+    "references": [
+        "BlueSpheres.Core",
+        "Unity.InputSystem",
+        "UnityEngine.UI"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
