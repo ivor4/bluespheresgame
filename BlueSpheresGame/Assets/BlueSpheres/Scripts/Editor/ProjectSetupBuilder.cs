@@ -55,38 +55,33 @@ namespace BlueSpheres.Editor
             GeneratedSpriteSet sprites = SpriteAssetGenerator.GenerateAllSprites();
             Material groundMat = CreateOrUpdateGroundMaterial();
 
-            BlueSphereItem bluePrefab = CreateItemPrefab<BlueSphereItem>(
+            CreateItemPrefab<BlueSphereItem>(
                 $"{PrefabsFolder}/BlueSphere.prefab", "BlueSphere", sprites.BlueSphere, sprites.Shadow, 0.42f, 0.90f);
 
-            RedSphereItem redPrefab = CreateItemPrefab<RedSphereItem>(
+            CreateItemPrefab<RedSphereItem>(
                 $"{PrefabsFolder}/RedSphere.prefab", "RedSphere", sprites.RedSphere, sprites.Shadow, 0.42f, 0.90f);
 
-            BumperSphereItem bumperPrefab = CreateItemPrefab<BumperSphereItem>(
+            CreateItemPrefab<BumperSphereItem>(
                 $"{PrefabsFolder}/BumperSphere.prefab", "BumperSphere", sprites.BumperSphere, sprites.Shadow, 0.42f, 0.94f);
 
-            RingItem ringPrefab = CreateRingPrefab(
+            CreateRingPrefab(
                 $"{PrefabsFolder}/Ring.prefab", sprites.RingFrames, sprites.Shadow);
 
-            PlayerController playerPrefab = CreatePlayerPrefab(
+            CreatePlayerPrefab(
                 $"{PrefabsFolder}/Player.prefab", sprites);
 
-            SphericalGroundRenderer groundPrefab = CreateGroundPrefab(
+            CreateGroundPrefab(
                 $"{PrefabsFolder}/SphericalGround.prefab", groundMat);
 
-            GameObject hudPrefab = CreateHudCanvasPrefab(
+            CreateHudCanvasPrefab(
                 $"{PrefabsFolder}/HUDCanvas.prefab", sprites);
 
-            StageLayoutAsset testRoomLayout = CreateOrUpdateTestRoomLayout();
+            CreateOrUpdateTestRoomLayout();
 
-            BuildTestRoomScene(
-                testRoomLayout,
-                groundPrefab,
-                playerPrefab,
-                bluePrefab,
-                redPrefab,
-                bumperPrefab,
-                ringPrefab,
-                hudPrefab);
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+
+            BuildTestRoomScene();
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
@@ -395,17 +390,26 @@ namespace BlueSpheres.Editor
             return layout;
         }
 
-        private static void BuildTestRoomScene(
-            StageLayoutAsset layout,
-            SphericalGroundRenderer groundPrefab,
-            PlayerController playerPrefab,
-            BlueSphereItem bluePrefab,
-            RedSphereItem redPrefab,
-            BumperSphereItem bumperPrefab,
-            RingItem ringPrefab,
-            GameObject hudPrefab)
+        private static void BuildTestRoomScene()
         {
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            // Load fresh prefab & layout asset references AFTER NewScene so none are invalidated
+            StageLayoutAsset layout = AssetDatabase.LoadAssetAtPath<StageLayoutAsset>($"{DataFolder}/TestRoomLayout.asset");
+            GameObject groundPrefabGo = AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabsFolder}/SphericalGround.prefab");
+            GameObject playerPrefabGo = AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabsFolder}/Player.prefab");
+            GameObject hudPrefabGo = AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabsFolder}/HUDCanvas.prefab");
+            GameObject bluePrefabGo = AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabsFolder}/BlueSphere.prefab");
+            GameObject redPrefabGo = AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabsFolder}/RedSphere.prefab");
+            GameObject bumperPrefabGo = AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabsFolder}/BumperSphere.prefab");
+            GameObject ringPrefabGo = AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabsFolder}/Ring.prefab");
+
+            if (layout == null || groundPrefabGo == null || playerPrefabGo == null || hudPrefabGo == null ||
+                bluePrefabGo == null || redPrefabGo == null || bumperPrefabGo == null || ringPrefabGo == null)
+            {
+                throw new System.InvalidOperationException(
+                    "[BlueSpheres] One or more required assets could not be loaded from AssetDatabase before building TestRoom.");
+            }
 
             // Directional Light
             var lightGo = new GameObject("Directional Light");
@@ -426,10 +430,25 @@ namespace BlueSpheres.Editor
             camGo.AddComponent<AudioListener>();
             var camRig = camGo.AddComponent<StageCameraRig>();
 
-            // Prefab instances
-            var groundInst = (SphericalGroundRenderer)PrefabUtility.InstantiatePrefab(groundPrefab);
-            var playerInst = (PlayerController)PrefabUtility.InstantiatePrefab(playerPrefab);
-            var hudInst = (GameObject)PrefabUtility.InstantiatePrefab(hudPrefab);
+            // Prefab instances (always pass GameObject asset to PrefabUtility.InstantiatePrefab)
+            var groundGo = (GameObject)PrefabUtility.InstantiatePrefab(groundPrefabGo);
+            var playerGo = (GameObject)PrefabUtility.InstantiatePrefab(playerPrefabGo);
+            var hudInst = (GameObject)PrefabUtility.InstantiatePrefab(hudPrefabGo);
+
+            var groundInst = groundGo != null ? groundGo.GetComponent<SphericalGroundRenderer>() : null;
+            var playerInst = playerGo != null ? playerGo.GetComponent<PlayerController>() : null;
+
+            if (groundInst == null || playerInst == null || hudInst == null)
+            {
+                throw new System.InvalidOperationException(
+                    "[BlueSpheres] Failed to instantiate SphericalGround, Player, or HUDCanvas prefabs into TestRoom.");
+            }
+
+            ParsedStageLayout parsed = layout.Parse();
+            Vector3 startPos = new Vector3(parsed.StartCoord.X, 0f, parsed.StartCoord.Y);
+            playerInst.transform.position = startPos;
+            groundInst.transform.position = startPos;
+            camRig.SyncImmediate(startPos, layout.startDirection.ToYawDegrees());
 
             // Stage Controller
             var stageGo = new GameObject("StageController");
@@ -440,10 +459,10 @@ namespace BlueSpheres.Editor
                 camRig,
                 cam,
                 playerInst,
-                bluePrefab,
-                redPrefab,
-                bumperPrefab,
-                ringPrefab,
+                bluePrefabGo.GetComponent<BlueSphereItem>(),
+                redPrefabGo.GetComponent<RedSphereItem>(),
+                bumperPrefabGo.GetComponent<BumperSphereItem>(),
+                ringPrefabGo.GetComponent<RingItem>(),
                 hudInst.GetComponent<HudView>(),
                 hudInst.GetComponent<GameStateOverlay>());
             EditorUtility.SetDirty(stageController);

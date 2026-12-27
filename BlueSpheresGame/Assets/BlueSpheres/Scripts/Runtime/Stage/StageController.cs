@@ -87,6 +87,9 @@ namespace BlueSpheres.Runtime.Stage
                 itemsRoot = container.transform;
             }
 
+            if (groundRenderer == null) groundRenderer = FindAnyObjectByType<SphericalGroundRenderer>();
+            if (player == null) player = FindAnyObjectByType<PlayerController>();
+            if (cameraRig == null) cameraRig = FindAnyObjectByType<StageCameraRig>();
             if (mainCamera == null) mainCamera = Camera.main;
 
             ParsedStageLayout parsed = stageLayout != null
